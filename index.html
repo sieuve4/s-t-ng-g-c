@@ -437,24 +437,60 @@ function parseAndApply(x,fname){
     return `✅ Đã nạp Sổ Chi Tiêu (bản đơn) vào tháng ${D.chi[idx].m}: ${fM(tl)} LAK`;
   }
 
-  // 6) Chấm Công & Ra Lò (hỗ trợ cả file có totals hoặc duyệt object tìm lương/công)
-  if(x&&!Array.isArray(x)&&(lowName.includes('cham')||lowName.includes('cong')||x.days||x.workers||x.totals||x.kilns||x.data)){
-    let lak=0,vnd=0;
-    if(x.totals){
-      lak=pNum(x.totals.lak??x.totals.tongLak??x.totals.totalLAK??0);
-      vnd=pNum(x.totals.vnd??x.totals.tongVnd??x.totals.totalVND??0);
-    }else if(Array.isArray(x.days)||Array.isArray(x.rows)){
-      let arr=x.days||x.rows;
-      arr.forEach(r=>{
-        lak+=pNum(r.otLak??r.payLak??r.lak??r.luongLak??0);
-        vnd+=pNum(r.otVnd??r.payVnd??r.vnd??r.luongVnd??0);
+  // 6) Chấm Công & Ra Lò (hỗ trợ cấu trúc cc + rl thật, hoặc totals / days / rows)
+  if(x&&!Array.isArray(x)&&(lowName.includes('cham')||lowName.includes('cong')||Array.isArray(x.cc)||Array.isArray(x.rl)||x.days||x.workers||x.totals||x.kilns||x.data)){
+    let lak=0,vnd=0,tcLak=0,tcVnd=0,rlLak=0,rlVnd=0,namSum=0,nuSum=0,rlCnt=0;
+    if(Array.isArray(x.cc)){
+      x.cc.forEach(r=>{
+        namSum+=pDec(r.nam);
+        nuSum+=pDec(r.nu);
+        let tc=pNum(r.tc);
+        let cur=String(r.cur||'LAK').toUpperCase();
+        if(tc>0){
+          if(cur.includes('VND'))tcVnd+=tc;
+          else tcLak+=tc;
+        }
       });
+    }
+    if(Array.isArray(x.rl)){
+      x.rl.forEach(r=>{
+        let hasData=(r.d&&String(r.d).trim())||(r.lo&&String(r.lo).trim())||(r.name&&String(r.name).trim());
+        if(!hasData)return;
+        rlCnt++;
+        let pr=pNum(r.price);
+        let cur=String(r.cur||'LAK').toUpperCase();
+        if(pr>0){
+          if(cur.includes('VND'))rlVnd+=pr;
+          else rlLak+=pr;
+        }
+      });
+    }
+    lak=tcLak+rlLak;
+    vnd=tcVnd+rlVnd;
+    if(lak===0&&vnd===0){
+      if(x.totals){
+        lak=pNum(x.totals.lak??x.totals.tongLak??x.totals.totalLAK??0);
+        vnd=pNum(x.totals.vnd??x.totals.tongVnd??x.totals.totalVND??0);
+      }else if(Array.isArray(x.days)||Array.isArray(x.rows)){
+        let arr=x.days||x.rows;
+        arr.forEach(r=>{
+          lak+=pNum(r.otLak??r.payLak??r.lak??r.luongLak??0);
+          vnd+=pNum(r.otVnd??r.payVnd??r.vnd??r.luongVnd??0);
+        });
+      }
     }
     let idx=ensureMonth(x.month||null);
     if(lak>0)D.chi[idx].cong.lak=fM(lak);
     if(vnd>0)D.chi[idx].cong.vnd=fM(vnd);
     sw('chi');
-    if(lak>0||vnd>0)return `✅ Đã nạp Chấm Công vào tháng ${D.chi[idx].m}:\n• Chi công LAK: ${fM(lak)}\n• Chi công VND: ${fM(vnd)}`;
+    if(lak>0||vnd>0){
+      let detail=`✅ Đã nạp Chấm Công & Ra Lò vào tháng ${D.chi[idx].m}:\n`;
+      if(tcLak>0||tcVnd>0)detail+=`• Tăng ca (tc): ${fM(tcLak)} LAK${tcVnd>0?' / '+fM(tcVnd)+' VND':''}\n`;
+      if(rlCnt>0)detail+=`• Ra lò (${rlCnt} mẻ): ${fM(rlLak)} LAK${rlVnd>0?' / '+fM(rlVnd)+' VND':''}\n`;
+      detail+=`• Tổng điền "Chi công / Lương": ${fM(lak)} LAK${vnd>0?' / '+fM(vnd)+' VND':''}`;
+      if(namSum>0||nuSum>0)detail+=`\n(Chưa gồm công ngày: ${fK(namSum)} nam, ${fK(nuSum)} nữ vì file JSON không lưu đơn giá)`;
+      return detail;
+    }
     return `⚠️ Đã nhận diện file Chấm Công nhưng chưa thấy tổng tiền công tự động — bạn kiểm tra và gõ thêm vào dòng "Chi công / Lương" tháng ${D.chi[idx].m} nhé.`;
   }
 
