@@ -217,7 +217,7 @@ function toIsoDate(s){
   return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:'';
 }
 function normDoi(o){
-  let v=pNum(o.v),l=pNum(o.l);
+  let v=pNum(o.v??o.vnd),l=pNum(o.l??o.lak);
   if(!l&&o.r&&v>0){let r=pDec(o.r);if(r>0)l=Math.round(v/r)}
   return{d:toIsoDate(o.d),v:v>0?fM(v):'',l:l>0?fM(l):'',n:o.n||''};
 }
@@ -345,7 +345,7 @@ function imDoiJson(e){
   rd.onload=ev=>{
     try{
       let x=JSON.parse(ev.target.result);
-      let list=Array.isArray(x)?x:(Array.isArray(x.doi)?x.doi:null);
+      let list=Array.isArray(x)?x:(Array.isArray(x.doi)?x.doi:(Array.isArray(x.rows)?x.rows:null));
       if(list&&list.length){D.doi=list.map(normDoi);save();rDoi();alert('Đã nạp '+D.doi.length+' dòng từ Sổ Đổi Tiền!')}
       else alert('File không đúng định dạng Sổ Đổi Tiền!');
     }catch(err){alert('Không đọc được file!')}
@@ -421,9 +421,11 @@ function parseAndApply(x,fname){
     return `✅ Đã nạp Sổ Mua Củi vào tháng ${D.chi[idx].m}:\n• Mai tiêu: ${fK(mt.k)} m³ (${fM(mt.lak)} LAK / ${fM(mt.vnd)} VND)\n• Củi tạp: ${fK(tap.k)} m³ (${fM(tap.lak)} LAK / ${fM(tap.vnd)} VND)`;
   }
 
-  // 4) Sổ Đổi Tiền (mảng [{d,v,l,n}])
-  if(Array.isArray(x)&&x.length&&(x[0].v!==undefined||x[0].l!==undefined||lowName.includes('doi'))){
-    D.doi=x.map(normDoi);
+  // 4) Sổ Đổi Tiền (mảng [{d,v,l,n}], {doi:[...]} hoặc {rows:[{d,vnd,lak,n}]})
+  let doiList=Array.isArray(x)?x:(x&&Array.isArray(x.rows)?x.rows:null);
+  if(doiList&&doiList.length&&(doiList[0].v!==undefined||doiList[0].l!==undefined||doiList[0].vnd!==undefined||doiList[0].lak!==undefined||lowName.includes('doi'))){
+    D.doi=doiList.map(normDoi).filter(r=>r.d||r.v||r.l||r.n);
+    if(!D.doi.length)D.doi=[mkDoi()];
     sw('doi');
     return `✅ Đã nạp ${D.doi.length} dòng vào tab Đổi Tiền (tách riêng, không cộng vào Chi phí).`;
   }
